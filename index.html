@@ -238,6 +238,7 @@
       <span class="takvim" aria-hidden="true">📅<input type="date" class="takvim-sec" data-hedef="tarih" tabindex="-1"></span>
     </div>
     <div class="not">Boş bırakılırsa hesaplamanın yapıldığı gün kullanılır.</div>
+    <div class="not" id="mevduat_not" hidden>Aylık yöntem yalnız TCMB'nin yayımladığı aylara kadar hesaplar (seri yaklaşık iki ay gecikmeyle yayımlanır). Boş tarih (bugün) bu yüzden çoğu zaman “veri yok” verir: yayımlanmış son ayın sonunu yazın ya da yıllık dönem yöntemini seçin.</div>
   </div>
 
   <div class="alan" data-a="haciz">
@@ -269,7 +270,7 @@
 <script>
 (function () {
   "use strict";
-  var SURUM = "2026-11-26.1";
+  var SURUM = "2026-11-28.1";
   var tg = window.Telegram && window.Telegram.WebApp;
   // Klavye düğmesinden açılan Mini App'te initData BOŞ gelir (15.11 canlı hata) ⇒
   // Telegram içinde olmayı birden çok işaretten anla:
@@ -412,6 +413,8 @@
       : h === "posta" ? "Gönderi tarihi"
       : h === "kapak" ? "Hesap tarihi (borcun hesaplanacağı gün)"
       : ($("dosya").value === "icra" ? "Takip tarihi" : "Dava tarihi");
+    // Ö11: aylık mevduatın sınırı yayımlanmış son aydır; boş tarih (bugün) çoğu zaman "veri yok" verir
+    $("mevduat_not").hidden = !($("faiz").value === "mevduat" && g.indexOf("faiz") >= 0 && g.indexOf("tarih") >= 0);
   }
 
   function hataGoster(alan, mesaj) {
