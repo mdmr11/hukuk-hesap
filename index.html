@@ -270,7 +270,7 @@
 <script>
 (function () {
   "use strict";
-  var SURUM = "2026-11-28.1";
+  var SURUM = "2026-12-06.1";
   var tg = window.Telegram && window.Telegram.WebApp;
   // Klavye düğmesinden açılan Mini App'te initData BOŞ gelir (15.11 canlı hata) ⇒
   // Telegram içinde olmayı birden çok işaretten anla:
@@ -331,6 +331,59 @@
   });
   $("tarih").placeholder = "Boş = hesaplama günü (" + ggaayyyy(new Date()) + ")";
 
+  // --- tutar: yazarken binlik nokta kendiliğinden (1500000 → 1.500.000; kuruş virgülle: 1.500.000,50) ---
+  // Yalnız rakam (ve en çok bir virgül) yazılıyorsa noktalar sondan başa üçer üçer konur. Kullanıcı noktayı
+  // KENDİSİ yazarsa, harf / işaret / boşluk girerse ya da gruplamaya uymayan noktalı bir sayı yapıştırırsa
+  // yazdığına dokunulmaz (bugüne kadarki davranış): "1234.5" → "12.345" diye DEĞER değiştirilmez. Kutu
+  // boşalınca kendiliğinden biçimleme yeniden başlar. Gönderilen veri kutuda görünenin aynısıdır.
+  function binlik(tam) {                               // "1500000" → "1.500.000"; baştaki sıfıra dokunulmaz
+    return /^[1-9]\d{3,}$/.test(tam) ? tam.replace(/\B(?=(\d{3})+$)/g, ".") : tam;
+  }
+  function noktasiz(s) { return s.replace(/\./g, ""); }
+  function noktaSayisi(s) { return s.length - noktasiz(s).length; }
+  function tekFark(a, b) {                             // a, b'den en çok BİR karakter ekleyerek / silerek mi çıkar
+    if (Math.abs(a.length - b.length) > 1) return false;
+    if (a.length === b.length) return a === b;
+    var uzun = a.length > b.length ? a : b, kisa = a.length > b.length ? b : a, i = 0;
+    while (i < kisa.length && uzun[i] === kisa[i]) i++;
+    return uzun.slice(i + 1) === kisa.slice(i);
+  }
+  function tutarBicimle(el) {
+    var v = el.value, son = el._son;
+    if (v === "") { el._kendi = false; el._son = ""; return; }
+    if (el._kendi) return;
+    function birak() { el._kendi = true; el._son = undefined; }
+    if (/[^\d.,]/.test(v)) { birak(); return; }
+    var p = v.split(",");
+    if (p.length > 2 || (p.length === 2 && p[1].indexOf(".") >= 0)) { birak(); return; }
+    if (p[0].indexOf(".") >= 0) {
+      var duzgun = /^[1-9]\d{0,2}(\.\d{3})+$/.test(p[0]);
+      var bizden = typeof son === "string" && noktaSayisi(v) <= noktaSayisi(son) && tekFark(noktasiz(v), noktasiz(son));
+      if (typeof son === "string" && noktaSayisi(v) === noktaSayisi(son) + 1 && noktasiz(v) === noktasiz(son)) {
+        // kullanıcı bir nokta YAZDI: bizim koyduklarımız kalkar, yalnız onunki kalır (1.500 + "." → 1500.)
+        var i = 0; while (i < son.length && v[i] === son[i]) i++;
+        el.value = noktasiz(v.slice(0, i)) + "." + noktasiz(v.slice(i + 1));
+        birak(); return;
+      }
+      if (!duzgun && !bizden) { birak(); return; }
+    }
+    var odak = document.activeElement === el, imlec = odak ? el.selectionStart : null;
+    var onceki = imlec === null ? 0 : noktasiz(v.slice(0, imlec)).length;      // imleçten önceki nokta DIŞI karakter
+    var yeni = binlik(noktasiz(p[0])) + (p.length === 2 ? "," + p[1] : "");
+    if (yeni !== v) {
+      el.value = yeni;
+      if (imlec !== null) {                            // imleç aynı rakamın arkasında kalır (araya nokta girse de)
+        var k = 0, say = 0;
+        while (k < yeni.length && say < onceki) { if (yeni[k] !== ".") say++; k++; }
+        try { el.setSelectionRange(k, k); } catch (e) { /* yok say */ }
+      }
+    }
+    el._son = yeni;
+  }
+  ["tutar", "islemis", "masraf"].forEach(function (id) {
+    $(id).addEventListener("input", function () { tutarBicimle($(id)); });
+  });
+
   // --- kapak hesabı: ödeme satırları (tarih + tutar). Satır sayısı botun sınırıyla aynıdır. ---
   var AZAMI_ODEME = 60;
   function odemeDurumu() { $("odeme_ekle").hidden = $("odeme_liste").children.length >= AZAMI_ODEME; }
@@ -345,6 +398,7 @@
     t.addEventListener("input", function () { tarihBicimle(t); });
     x.type = "text"; x.className = "odeme-tutar"; x.placeholder = "Tutar (TL)";
     x.setAttribute("inputmode", "decimal"); x.setAttribute("autocomplete", "off");
+    x.addEventListener("input", function () { tutarBicimle(x); });
     sil.type = "button"; sil.className = "odeme-sil"; sil.textContent = "✕";
     sil.setAttribute("aria-label", "Bu ödemeyi sil");
     sil.addEventListener("click", function () { liste.removeChild(satir); odemeDurumu(); });
