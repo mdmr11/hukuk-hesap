@@ -266,11 +266,12 @@
 </form>
 <div id="onizleme"></div>
 <div id="surum" class="not" style="text-align:center;margin-top:24px"></div>
+<pre id="tani" class="not" hidden style="white-space:pre-wrap;word-break:break-all;font-size:11px;margin-top:8px"></pre>
 
 <script>
 (function () {
   "use strict";
-  var SURUM = "2026-12-06.1";
+  var SURUM = "2026-12-06.2";
   var tg = window.Telegram && window.Telegram.WebApp;
   // Klavye düğmesinden açılan Mini App'te initData BOŞ gelir (15.11 canlı hata) ⇒
   // Telegram içinde olmayı birden çok işaretten anla:
@@ -350,9 +351,21 @@
   }
   function tutarBicimle(el) {
     var v = el.value, son = el._son;
-    if (v === "") { el._kendi = false; el._son = ""; return; }
-    if (el._kendi) return;
-    function birak() { el._kendi = true; el._son = undefined; }
+    // tanı (sürüm satırına dokununca görünür): sahada "nokta gelmiyor" denirse sebebi telefonda okunur
+    var iz = { giris: v, kod: [], imlec: null, odak: document.activeElement === el, kendi: !!el._kendi,
+               son: son === undefined ? null : son, cikis: null, yol: "" };
+    for (var c = 0; c < v.length && c < 24; c++) iz.kod.push(v.charCodeAt(c));
+    try { iz.imlec = el.selectionStart; } catch (e0) { iz.imlec = "hata"; }
+    TUTAR_IZI = iz;
+    try { tutarBicimleIc(el, v, son, iz); } finally { iz.cikis = el.value; taniYaz(); }
+  }
+  function tutarBicimleIc(el, v, son, iz) {
+    if (v === "") { el._kendi = false; el._son = ""; iz.yol = "boş"; return; }
+    // yalnız rakam (ve en çok bir virgül) varsa HER ZAMAN biçimlenir: "kendi yazımı" durumu kutu boşalmadan da
+    // biter (iPhone'da tümünü seçip üstüne yazınca kutu hiç boş görünmez)
+    if (/^\d+(,\d*)?$/.test(v)) el._kendi = false;
+    if (el._kendi) { iz.yol = "kendi yazımı (dokunulmadı)"; return; }
+    function birak() { el._kendi = true; el._son = undefined; iz.yol = "kendi yazımına geçti"; }
     if (/[^\d.,]/.test(v)) { birak(); return; }
     var p = v.split(",");
     if (p.length > 2 || (p.length === 2 && p[1].indexOf(".") >= 0)) { birak(); return; }
@@ -367,7 +380,24 @@
       }
       if (!duzgun && !bizden) { birak(); return; }
     }
-    var odak = document.activeElement === el, imlec = odak ? el.selectionStart : null;
+    // İmleç: tarayıcının bildirdiği yer, yapılan değişiklikle TUTARLIYSA kullanılır (bir karakter eklendi / silindi
+    // ve imleç tam orada). Tutarsızsa (bazı telefon tarayıcıları olay sırasında eski ya da sıfır konum bildirir)
+    // yer, eski ve yeni değerin ayrıştığı noktadan bulunur; o da olmazsa imleç sonda kalır.
+    var imlec = null;
+    if (document.activeElement === el) {
+      var s = null;
+      try { s = el.selectionStart; } catch (e1) { s = null; }
+      var eskiVar = typeof son === "string";
+      var tutarli = typeof s === "number" && eskiVar && (
+        v === son ||
+        (v.length === son.length + 1 && s >= 1 && v.slice(0, s - 1) + v.slice(s) === son) ||
+        (v.length === son.length - 1 && son.slice(0, s) + son.slice(s + 1) === v));
+      if (tutarli) imlec = s;
+      else if (eskiVar && Math.abs(v.length - son.length) === 1) {
+        var j = 0; while (j < v.length && j < son.length && v[j] === son[j]) j++;
+        imlec = v.length > son.length ? j + 1 : j;
+      } else imlec = v.length;
+    }
     var onceki = imlec === null ? 0 : noktasiz(v.slice(0, imlec)).length;      // imleçten önceki nokta DIŞI karakter
     var yeni = binlik(noktasiz(p[0])) + (p.length === 2 ? "," + p[1] : "");
     if (yeni !== v) {
@@ -379,6 +409,14 @@
       }
     }
     el._son = yeni;
+    iz.yol = yeni !== v ? "biçimlendi" : "değişiklik gerekmedi";
+  }
+  var TUTAR_IZI = null;
+  function taniYaz() {
+    var t = $("tani");
+    if (!t || t.hidden) return;
+    t.textContent = "Tanı: " + TANI + "\ntutar izi: " + (TUTAR_IZI ? JSON.stringify(TUTAR_IZI) : "henüz tutar yazılmadı") +
+                    "\n" + navigator.userAgent;
   }
   ["tutar", "islemis", "masraf"].forEach(function (id) {
     $(id).addEventListener("input", function () { tutarBicimle($(id)); });
@@ -607,6 +645,8 @@
     tg.MainButton.onClick(gonder);
   }
   $("surum").textContent = "Form sürümü " + SURUM + (telegramda ? " · Telegram ✓" : " · Telegram dışı");
+  // sürüm satırına dokununca tanı satırı açılır / kapanır (Telegram içinde önizleme kutusu görünmez)
+  $("surum").addEventListener("click", function () { $("tani").hidden = !$("tani").hidden; taniYaz(); });
   var q = new URLSearchParams(location.search).get("h");
   Array.prototype.forEach.call($("hesap").options, function (o) { if (o.value === q) $("hesap").value = q; });
   guncelle();
